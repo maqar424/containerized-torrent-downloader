@@ -23,6 +23,8 @@ services:
     ports:
       # qBittorrent's web UI. It is published here because qBittorrent has no network of its own.
       - "${WEBUI_PORT:-8080}:${WEBUI_PORT:-8080}/tcp"
+      # Firefox's web interface (HTTPS), published here for the same reason.
+      - "${FIREFOX_PORT:-3001}:3001/tcp"
     restart: unless-stopped
 
   qbittorrent:
@@ -41,4 +43,26 @@ services:
     volumes:
       - ./qbittorrent:/config
       - ${DOWNLOADS_DIR:-./downloads}:/downloads
+    restart: unless-stopped
+
+  # Browser you open at https://<docker-host>:3001. Its traffic also leaves through the VPN.
+  firefox:
+    image: lscr.io/linuxserver/firefox:latest
+    container_name: firefox
+    network_mode: "service:gluetun" # no own network, so no way around the VPN
+    depends_on:
+      gluetun:
+        condition: service_healthy
+        restart: true
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Berlin}
+      # Without a password, anyone on the local network could use this browser.
+      CUSTOM_USER: ${FIREFOX_USER:-firefox}
+      PASSWORD: ${FIREFOX_PASSWORD:?Set FIREFOX_PASSWORD in .env}
+    volumes:
+      - ./firefox:/config
+      - ${DOWNLOADS_DIR:-./downloads}:/downloads
+    shm_size: "1gb" # browser tabs crash with Docker's 64 MB default
     restart: unless-stopped
