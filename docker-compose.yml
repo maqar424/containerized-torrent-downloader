@@ -1,0 +1,44 @@
+services:
+  # Owns the network: VPN tunnel plus a firewall that blocks everything outside it.
+  gluetun:
+    image: qmcgaw/gluetun:v3.41.3
+    container_name: gluetun
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    env_file: .env # VPN provider and credentials
+    environment:
+      # Only used when VPN_PORT_FORWARDING=on: hands the forwarded port to qBittorrent.
+      VPN_PORT_FORWARDING_UP_COMMAND: >-
+        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data
+        "json={\"listen_port\":{{PORT}},\"current_network_interface\":\"{{VPN_INTERFACE}}\",\"random_port\":false,\"upnp\":false}"
+        http://127.0.0.1:${WEBUI_PORT:-8080}/api/v2/app/setPreferences'
+      VPN_PORT_FORWARDING_DOWN_COMMAND: >-
+        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data
+        "json={\"listen_port\":0,\"current_network_interface\":\"lo\"}"
+        http://127.0.0.1:${WEBUI_PORT:-8080}/api/v2/app/setPreferences'
+    volumes:
+      - ./gluetun:/gluetun
+    ports:
+      # qBittorrent's web UI. It is published here because qBittorrent has no network of its own.
+      - "${WEBUI_PORT:-8080}:${WEBUI_PORT:-8080}/tcp"
+    restart: unless-stopped
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    network_mode: "service:gluetun" # no own network, so no way around the VPN
+    depends_on:
+      gluetun:
+        condition: service_healthy
+        restart: true
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Berlin}
+      WEBUI_PORT: ${WEBUI_PORT:-8080}
+    volumes:
+      - ./qbittorrent:/config
+      - ${DOWNLOADS_DIR:-./downloads}:/downloads
+    restart: unless-stopped

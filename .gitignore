@@ -1,0 +1,7 @@
+# VPN key and local settings
+.env
+
+# Container data
+/gluetun/
+/qbittorrent/
+/downloads/
